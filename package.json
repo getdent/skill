@@ -38,12 +38,10 @@
     "check": "node cli/bin/dent.js check",
     "dent-skill": "node cli/bin/dent.js",
     "test": "node --test test/",
-    "prepack": "node scripts/build.js && npm run check:workflows && npm run check:design && npm run check:plugin",
-    "check:workflows": "node scripts/check-workflows.js",
+    "prepack": "node scripts/build.js && npm run check:design && npm run check:plugin",
     "check:design": "node scripts/check-design-starters.js",
     "check:plugin": "node scripts/check-plugin.js",
     "check:clean": "node scripts/check-clean.js",
-    "snapshot:catalog": "node scripts/snapshot-catalog.js",
     "version": "node scripts/build.js && git add skills .claude-plugin .codex-plugin .cursor-plugin .agents/plugins plugin.json"
   },
   "engines": {

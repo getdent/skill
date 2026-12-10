@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { access, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,8 +16,8 @@ const defaultCatalog = {
       entity: 'contacts',
       route: 'contacts',
       actions: [
-        { name: 'list', mode: 'read' },
-        { name: 'get', mode: 'read' },
+        { name: 'list', mode: 'read', routes: [{ method: 'GET', path: 'contacts' }] },
+        { name: 'get', mode: 'read', routes: [{ method: 'GET', path: 'contacts/{id}' }] },
       ],
     },
   ],
@@ -286,8 +286,8 @@ test('api command builds requests from the fetched schema catalog', async t => {
         label: 'Money Ledger',
         route: 'tenant-money',
         actions: [
-          { name: 'list', mode: 'read' },
-          { name: 'breakdown', target: 'collection', mode: 'read', parameters: { dimension: {}, period: {} } },
+          { name: 'list', mode: 'read', routes: [{ method: 'GET', path: 'tenant-money' }] },
+          { name: 'breakdown', target: 'collection', mode: 'read', parameters: { dimension: {}, period: {} }, routes: [{ method: 'GET', path: 'tenant-money/breakdown' }] },
         ],
       },
     ],
@@ -333,6 +333,7 @@ test('api command streams catalog file-return actions without parsing JSON', asy
             target: 'collection',
             mode: 'read',
             parameters: { dimension: {}, period: {} },
+            routes: [{ method: 'GET', path: 'dent/export-breakdown' }],
             returns: {
               type: 'filedownload',
               render: 'file',
@@ -512,8 +513,8 @@ test('logout revokes the stored token and deletes local credentials after a fail
 
 test('api slash paths and singleton reads resolve through the catalog', async t => {
   const catalog = { entities: [
-    { entity: 'pages', route: 'pages', actions: [{ name: 'list', mode: 'read' }, { name: 'get', mode: 'read' }] },
-    { entity: 'settings', route: 'settings', actions: [{ name: 'get', target: 'collection', mode: 'read' }] },
+    { entity: 'pages', route: 'pages', actions: [{ name: 'list', mode: 'read', routes: [{ method: 'GET', path: 'pages' }] }, { name: 'get', mode: 'read', routes: [{ method: 'GET', path: 'pages/{id}' }] }] },
+    { entity: 'settings', route: 'settings', actions: [{ name: 'get', target: 'collection', mode: 'read', routes: [{ method: 'GET', path: 'settings/get' }] }] },
   ] };
   const stub = await startDentStub({ catalog });
   t.after(stub.close);
@@ -526,7 +527,7 @@ test('api slash paths and singleton reads resolve through the catalog', async t 
 });
 
 test('status resolves account details from the catalog', async t => {
-  const catalog = { entities: [{ entity: 'account', route: 'account', actions: [{ name: 'details', target: 'collection', mode: 'read' }] }] };
+  const catalog = { entities: [{ entity: 'account', route: 'account', actions: [{ name: 'details', target: 'collection', mode: 'read', routes: [{ method: 'GET', path: 'account/details' }] }] }] };
   const stub = await startDentStub({ catalog });
   t.after(stub.close);
   const configDir = await createConfigDir(t);
@@ -739,7 +740,15 @@ test('a symlinked CLI runs and importing the CLI stays silent', async t => {
 });
 
 test('api command resolves the catalog nested chain recursively', async t => {
-  const catalog = JSON.parse(await readFile(join(repoRoot, 'scripts', 'schema-catalog.snapshot.json'), 'utf8'));
+  const reads = (path, parent) => [
+    { name: 'list', target: 'collection', mode: 'read', routes: [{ method: 'GET', path, ...(parent ? { parent } : {}) }] },
+    { name: 'get', target: 'member', mode: 'read', routes: [{ method: 'GET', path: `${path}/{id}`, ...(parent ? { parent } : {}) }] },
+  ];
+  const catalog = { entities: [
+    { entity: 'course', label: 'Courses', route: 'courses', actions: reads('courses') },
+    { entity: 'section', label: 'Sections', route: 'sections', actions: reads('courses/{courseId}/sections', 'course') },
+    { entity: 'lesson', label: 'Lessons', route: 'lessons', actions: reads('courses/{courseId}/sections/{sectionId}/lessons', 'section') },
+  ] };
   const stub = await startDentStub({ catalog });
   t.after(stub.close);
   const configDir = await createConfigDir(t);
@@ -880,4 +889,64 @@ test('skill opens with the behind line when the registry is ahead, reads the reg
   assertSuccess(down);
   assert.match(down.stdout, /^Dent skill v\d+\.\d+\.\d+, served by the dent CLI\./);
   assert.equal(await readFile(join(downConfigDir, 'cli-check'), 'utf8'), '\n', 'an unreachable registry is stamped so the next day costs no timeout');
+});
+
+async function harnessStubs(t) {
+  const directory = await mkdtemp(join(tmpdir(), 'dent-cli-test-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const bin = join(directory, 'bin');
+  const log = join(directory, 'harness-calls.jsonl');
+  await mkdir(bin, { recursive: true });
+  for (const command of ['claude', 'codex']) {
+    const file = join(bin, command);
+    await writeFile(file, `#!${process.execPath}\nrequire('node:fs').appendFileSync(process.env.HARNESS_LOG, JSON.stringify({ command: ${JSON.stringify(command)}, args: process.argv.slice(2) }) + '\\n');\n`);
+    await chmod(file, 0o755);
+  }
+  const calls = async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map(line => JSON.parse(line));
+  return { env: { HOME: directory, PATH: `${bin}:${process.env.PATH}`, HARNESS_LOG: log }, calls };
+}
+
+test('login registers Dent\'s MCP server in each harness and logout removes it', async t => {
+  const stub = await startDentStub({ validTokens: ['mcp-token'] });
+  t.after(stub.close);
+  const configDir = await createConfigDir(t);
+  const harness = await harnessStubs(t);
+  const mcpUrl = `${stub.url}/api/v1/mcp`;
+
+  const login = await runDent(['login', '--site-url', stub.url, '--stdin'], { configDir, input: 'mcp-token\n', env: harness.env });
+
+  assertSuccess(login);
+  assert.deepEqual(await harness.calls(), [
+    { command: 'claude', args: ['mcp', 'remove', '--scope', 'user', 'dent'] },
+    { command: 'claude', args: ['mcp', 'add', '--transport', 'http', '--scope', 'user', 'dent', mcpUrl, '--header', 'Authorization: Bearer mcp-token'] },
+    { command: 'codex', args: ['mcp', 'remove', 'dent'] },
+    { command: 'codex', args: ['mcp', 'add', 'dent', '--url', mcpUrl, '--bearer-token-env-var', 'DENT_API_KEY'] },
+  ]);
+
+  assertSuccess(await runDent(['logout'], { configDir, env: harness.env }));
+  assert.deepEqual((await harness.calls()).slice(4), [
+    { command: 'claude', args: ['mcp', 'remove', '--scope', 'user', 'dent'] },
+    { command: 'codex', args: ['mcp', 'remove', 'dent'] },
+  ]);
+});
+
+test('api sends to the method and path the action\'s published routes name', async t => {
+  const catalog = { entities: [
+    { entity: 'offer', route: 'offers', actions: [
+      { name: 'create', target: 'collection', mode: 'create', routes: [{ method: 'POST', path: 'offers/made-by-route' }] },
+      { name: 'activate', target: 'member', mode: 'write', routes: [{ method: 'POST', path: 'offers/{id}/switch-on', parameters: { id: ['offer', 'id'] } }] },
+    ] },
+  ] };
+  const stub = await startDentStub({ catalog });
+  t.after(stub.close);
+  const configDir = await createConfigDir(t);
+  await writeFile(join(configDir, 'config.json'), JSON.stringify({ activeTarget: 'live', targets: { live: { siteUrl: stub.url, apiKey: 'test-token' } } }));
+
+  assertSuccess(await runDent(['api', 'offer', 'create', '--data', '{"name":"Starter"}'], { configDir }));
+  assertSuccess(await runDent(['api', 'offer', '7', 'activate'], { configDir }));
+
+  assert.deepEqual(stub.apiRequests.map(request => [request.method, request.path]), [
+    ['POST', '/api/v1/offers/made-by-route'],
+    ['POST', '/api/v1/offers/7/switch-on'],
+  ]);
 });

@@ -1,24 +1,22 @@
 # Resolve and verify a Dent call
 
-Use this when an operation has no worked example in the Dent Process, or when a call came back with an error. The route grammar, the singleton and nested forms, the public Visitor routes, and the auth facts are in the Dent skill itself.
+Use this when an operation has no worked example in the Dent Process, or when a call came back with an error. The auth facts are in the Dent skill itself.
 
 ## 1. Find the action in the catalog
 
-Read `GET /api/v1/schema/` and find the entity by its `route`.
+Read the entity with the `schema` tool, or `GET /api/v1/schema/` where there is no tool, and find it by its `route`.
 
 - The entity's `fields` say what you may send. A field with `readOnly: true` is refused.
-- The entity's `actions` say what it can do. Each action names its `target`, its `mode`, and its `parameters`.
+- The entity's `actions` say what it can do. Each action names its `target`, its `mode`, its `parameters` and its `routes`.
 
 IF no action matches the operation:
 ### Report the gap
 Tell the operator the operation is not in the first-party API. Do not use WordPress routes, and do not invent a route from the pattern of another entity.
 
-## 2. Derive the request from the action
+## 2. Send the action
 
-The verb comes from `mode`, and the shape of the path comes from `target`.
+Run it with the `actions` tool, or send to the method and path one of the action's `routes` names, with `{id}` replaced by the record's id.
 
-- A `collection` action sits at `/api/v1/{route}/{action}`, and a `member` action sits at `/api/v1/{route}/{id}/{action}`.
-- A nested entity keeps its parent in the path, and a singleton has no bare list or id form.
 - A write sends its parameters as a flat body, and a read sends them as query parameters.
 
 ## 3. Send it and read the answer back
@@ -36,8 +34,8 @@ IF the status is `401`:
 The credential is missing or expired. Get a fresh one through the login path for this harness. Never pass a token as a command-line argument.
 
 IF the status is `404 Action not found`:
-### Rebuild the path from the grammar
-The path is not in the grammar. The usual causes are a named form of a plain create or update, a flat route for a nested entity, and a bare list on a singleton.
+### Send to a published route
+The path is not one the action publishes. Read the action's `routes` again and send to one of them.
 
 IF the status is `409`:
 ### Read the Design again and reapply

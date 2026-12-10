@@ -86,7 +86,7 @@ dent update --force
 - The manifests are `plugin.json` (Agent Plugins 1.0.0, read by Cursor and pi), `.claude-plugin/plugin.json` + `marketplace.json`, `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json`, and `.cursor-plugin/plugin.json`.
 - `npm run build` writes `skills/dent`, `dist/web/dent.skill`, `dist/openai/dent-plugin.zip`, and rewrites the version in every manifest; `check:plugin` fails when any manifest's version drifts from `package.json`, and `check:clean` fails when a tracked generated file differs from a fresh build or a new one is untracked.
 - The SKILL.md frontmatter carries the version as `metadata.version` (the Agent Skills standard has no top-level `version`); the CLI reads that first and the legacy top-level `version` second.
-- `.github/workflows/ci.yml` runs build, tests, the three guards, and `check:clean` on every pull request and push to `main`, plus a Windows job that builds, prints the skill and a reference, installs and checks a pointer, and installs the package globally.
+- `.github/workflows/ci.yml` runs build, tests, the two guards, and `check:clean` on every pull request and push to `main`, plus a Windows job that builds, prints the skill and a reference, installs and checks a pointer, and installs the package globally.
 - On Windows `npm` and `npx` are `.cmd` shims, so the CLI spawns them with `shell: true` there; bundle paths are compared with `relative()`, never with a `/` suffix.
 - `.github/workflows/publish.yml` runs when a `v*` tag is pushed: build, tests, guards, `check:clean`, tag equals `package.json` version, `npm publish` through npm trusted publishing (no token, skipped when that version is already on npm), then the GitHub release with `dist/web/dent.skill` and `dist/openai/dent-plugin.zip`.
 - The `version` npm script rebuilds and stages every manifest, so an `npm version` commit carries the bumped skill and manifests; pushing its tag starts the publish workflow.
@@ -116,7 +116,7 @@ export DENT_API_KEY=...
 
 ## Local Dent development
 
-From this repo, `bun dent-skill setup` switches the CLI to the local target and points it at a local Dent repo. By default it uses the sibling `../creator-income-blueprint` checkout and reads the Site URL with that repo's `bun site`.
+From this repo, `bun dent-skill setup` switches the CLI to the local target and points it at a local Dent repo. By default it uses the sibling `../creator-income-blueprint` checkout and reads the Site URL with that repo's `dnt url`.
 
 ```bash
 bun dent-skill setup
@@ -132,26 +132,23 @@ bun dent-skill reset
 dent logout
 ```
 
-- Logout revokes the token on Dent through `DELETE /platform/api/v1/tokens/{id}` with the id stored at login.
-- Logout removes the stored credential for the active target even when the revoke fails, and names the token id to revoke by hand.
+- Logout revokes the token on Dent through `DELETE /platform/api/v1/tokens/{id}` with the id stored at login, and removes the stored credential even when the revoke fails, naming the token id to revoke by hand.
+- Logout removes Dent's MCP server from each `providers.json` harness, and a login registers it there. Codex takes no header and reads the token from `DENT_API_KEY`.
 
 ## API commands
 
 ```bash
 dent whoami
-dent schema
 dent schema contacts
 dent api contacts
 dent api contacts 123
 dent api contacts --data '{"email":"person@example.com"}'
 dent api contacts 123 enroll --data @payload.json
 dent api courses 9203 sections
-dent api dent breakdown --param dimension=source --param period=last_month --param includeAdmin=true --param limit=5
+dent api dent breakdown --param dimension=source --param period=last_month --param limit=5
 ```
 
-For `dent api`, the CLI fetches `GET /api/v1/schema/` once per invocation and uses the target action's catalog `mode` as the HTTP method source of truth: `read` uses `GET`, `write` and `remote` use `POST`, and `destroy` uses `DELETE`. `--method` is the explicit override. Collection and nested-collection creates require `--data` or an explicit method, so a bare nested collection such as `dent api courses 9203 sections` lists sections with `GET` instead of guessing a create.
-
-Parameterized catalog actions use repeated `--param name=value` options.
+`dent api` fetches `GET /api/v1/schema/` once, picks the action from the segments, and sends to the method and path of its published `routes`, filling each `{id}` from the numeric segments. A nested entity names its parent in its routes' `parent`. `--method` is the explicit override. A create needs `--data`, so a bare nested collection lists with `GET`. Parameterized actions take repeated `--param name=value` options.
 
 ## Build
 

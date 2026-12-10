@@ -597,6 +597,33 @@ function saveCredential(targetName, siteUrl, platformUrl, apiKey, tokenId) {
   });
   console.log(`Saved Dent ${targetName} credential for ${siteUrl}`);
   console.log(`Config: ${file}`);
+  registerMcpServer(siteUrl, apiKey);
+}
+
+function runHarness(command, args) {
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  return result.error?.code === 'ENOENT' ? null : result;
+}
+
+function registerMcpServer(siteUrl, apiKey) {
+  const url = `${siteUrl}/api/v1/mcp`;
+  for (const provider of providers.filter(item => item.mcp)) {
+    const { command, add, remove, note } = provider.mcp;
+    if (!runHarness(command, remove)) continue;
+    const result = runHarness(command, add.map(part => part.replace('{url}', url).replace('{token}', apiKey)));
+    if (result.status !== 0) {
+      console.log(`Saved the credential, but ${provider.label} refused Dent's MCP server: ${(result.stderr || result.stdout || '').trim()}`);
+      continue;
+    }
+    console.log(`Registered Dent's MCP server in ${provider.label}.${note ? ` ${note}` : ''}`);
+  }
+}
+
+function removeMcpServer() {
+  for (const provider of providers.filter(item => item.mcp)) {
+    const result = runHarness(provider.mcp.command, provider.mcp.remove);
+    if (result?.status === 0) console.log(`Removed Dent's MCP server from ${provider.label}.`);
+  }
 }
 
 async function tokenIdForCredential(platformUrl, apiKey) {
@@ -726,6 +753,7 @@ async function logout() {
     delete config.targets[targetName];
     writeStoredConfig(config);
     console.log(`Removed Dent ${targetName} credential from ${file}`);
+    removeMcpServer();
     if (!credential.tokenId) console.log('Stored credential has no token id; revoke it in Dent if needed.');
     if (revokeError) console.log(`Could not revoke Dent token ${credential.tokenId}; revoke it in Dent. ${revokeError.message}`);
   } else {
@@ -740,13 +768,13 @@ function defaultDentRepo() {
 }
 
 function localSiteUrlFromRepo(dentRepo) {
-  const result = spawnSync('bun', ['site'], {
+  const result = spawnSync('bun', ['cli/dnt.ts', 'url'], {
     cwd: dentRepo,
     encoding: 'utf8',
   });
   if (result.status === 0 && result.stdout.trim()) return normalizeBaseUrl(result.stdout.trim());
   const detail = (result.stderr || result.stdout || '').trim();
-  throw new Error(`Could not read the local Dent Site URL from ${dentRepo} with \`bun site\`${detail ? `: ${detail}` : ''}. Pass --site-url explicitly.`);
+  throw new Error(`Could not read the local Dent Site URL from ${dentRepo} with \`dnt url\`${detail ? `: ${detail}` : ''}. Pass --site-url explicitly.`);
 }
 
 function setup(options) {
@@ -836,7 +864,7 @@ async function status() {
 
   try {
     const call = resolveApiCall(catalog, ['account', 'details'], false);
-    const result = await apiRequest(`/api/v1/${call.pathSegments.map(encodeSegment).join('/')}`, { method: methodForAction(call.action) });
+    const result = await apiRequest(`/api/v1/${call.pathSegments.map(encodeSegment).join('/')}`, { method: call.method });
     console.log(`Account:     ${accountSummary(result.body)}`);
   } catch (error) {
     console.log(`Account:     unavailable — ${error.message}`);
@@ -889,11 +917,6 @@ function resolveCatalogEntity(entities, entity) {
     if (normalizeCatalogText(key) === normalizeCatalogText(name) || matchesEntityName(item, name)) return item;
   }
   return undefined;
-}
-
-function routeSegmentForEntity(entity, fallback) {
-  const route = entity?.route || entity?.path || entity?.slug || entity?.label || entity?.entity || fallback;
-  return normalizeCatalogText(route);
 }
 
 function parseData(value) {
@@ -952,19 +975,15 @@ function actionForCrud(entity, name) {
   return action;
 }
 
-function apiCall(action, pathSegments) {
-  return { action, pathSegments };
+function apiCall(action, ids) {
+  const route = (action.routes || []).find(item => (item.path.match(/\{[^}]+\}/g) || []).length === ids.length);
+  if (!route) throw new Error(`Schema action ${action.name} publishes no route that takes ${ids.length} ids.`);
+  let next = 0;
+  return { action, method: route.method, pathSegments: route.path.replace(/\{[^}]+\}/g, () => ids[next++]).split('/') };
 }
 
-function isCrudAction(action) {
-  return ['list', 'get', 'create', 'update', 'delete'].includes(action?.name);
-}
-
-function methodForAction(action) {
-  if (action.mode === 'read') return 'GET';
-  if (action.mode === 'destroy') return 'DELETE';
-  if (action.mode === 'write' || action.mode === 'remote') return 'POST';
-  throw new Error(`Schema action ${action.name} has unsupported mode: ${action.mode}`);
+function publishedParent(entity) {
+  return (actionByName(entity, 'list') || actionByName(entity, 'create'))?.routes?.[0]?.parent;
 }
 
 function catalogParameterNames(action) {
@@ -1001,34 +1020,31 @@ function isNumericSegment(value) {
 function resolveApiCall(catalog, segments, hasData) {
   const entity = catalogEntity(catalog, segments[0]);
   if (!entity) throw new Error(`Entity not found in schema catalog: ${segments[0]}`);
-  const pathSegments = [routeSegmentForEntity(entity, segments[0])];
+  const ids = [];
   let current = entity;
   let index = 1;
   if (index === segments.length) {
-    if (!hasData && (catalog.grammar?.singletons || ['settings', 'dent', 'account']).includes(current.entity)) {
-      const get = actionByNameAndTarget(current, 'get', 'collection') || actionByName(current, 'get');
-      if (get) return apiCall(get, [...pathSegments, 'get']);
-    }
-    return apiCall(actionForCrud(current, hasData ? 'create' : 'list'), pathSegments);
+    const get = actionByNameAndTarget(current, 'get', 'collection');
+    if (!hasData && !actionByName(current, 'list') && get) return apiCall(get, ids);
+    return apiCall(actionForCrud(current, hasData ? 'create' : 'list'), ids);
   }
   while (index < segments.length) {
     const segment = segments[index];
     const collectionAction = actionByNameAndTarget(current, segment, 'collection');
-    if (collectionAction && index === segments.length - 1) return apiCall(collectionAction, isCrudAction(collectionAction) ? pathSegments : [...pathSegments, segment]);
+    if (collectionAction && index === segments.length - 1) return apiCall(collectionAction, ids);
     if (!isNumericSegment(segment)) throw new Error(`Schema catalog cannot resolve an action for: ${segments.join(' ')}`);
-    pathSegments.push(segment);
+    ids.push(segment);
     index += 1;
-    if (index === segments.length) return apiCall(actionForCrud(current, hasData ? 'update' : 'get'), pathSegments);
+    if (index === segments.length) return apiCall(actionForCrud(current, hasData ? 'update' : 'get'), ids);
     const child = catalogEntity(catalog, segments[index]);
-    if (child && catalog.grammar?.nested?.[child.entity] === current.entity) {
-      pathSegments.push(routeSegmentForEntity(child, segments[index]));
+    if (child && publishedParent(child) === current.entity) {
       current = child;
       index += 1;
-      if (index === segments.length) return apiCall(actionForCrud(current, hasData ? 'create' : 'list'), pathSegments);
+      if (index === segments.length) return apiCall(actionForCrud(current, hasData ? 'create' : 'list'), ids);
       continue;
     }
     const memberAction = actionByNameAndTarget(current, segments[index], 'member');
-    if (memberAction && index === segments.length - 1) return apiCall(memberAction, isCrudAction(memberAction) ? pathSegments : [...pathSegments, segments[index]]);
+    if (memberAction && index === segments.length - 1) return apiCall(memberAction, ids);
     throw new Error(`Schema catalog cannot resolve an action for: ${segments.join(' ')}`);
   }
 }
@@ -1043,7 +1059,7 @@ async function resolveApiRequest(positionals, options, data) {
   const catalog = await loadSchemaCatalog();
   const call = resolveApiCall(catalog, segments, data !== undefined);
   validateQueryParameters(call.action, params);
-  return { method: methodForAction(call.action), pathSegments: call.pathSegments, params, action: call.action };
+  return { method: call.method, pathSegments: call.pathSegments, params, action: call.action };
 }
 
 async function api(positionals, options) {

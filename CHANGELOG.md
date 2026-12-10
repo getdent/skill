@@ -9,6 +9,9 @@
 - The Claude Code marketplace entry is a `github` source on `getdent/skill` instead of a command source. Existing installs: run `/plugin marketplace update getdent` then `/plugin update dent@getdent` once.
 - Build writes `dist/cli/dent` and `dist/web/dent` instead of three provider trees; `skill/scripts/context.js` is gone.
 - Windows: `npm` and `npx` spawn through the shell, bundle paths compare with `relative()`, and CI runs a Windows job.
+- `dent login` registers Dent's MCP server as `dent` in Claude Code and Codex, and `dent logout` removes it, so an AI agent reaches the Site through the server's `system-prompt`, `schema` and `actions` tools.
+- `dent api` sends to the method and path the action's published `routes` name. The route grammar, the singleton fallback list and `grammar.nested` are gone, and so are `scripts/schema-catalog.snapshot.json`, `scripts/snapshot-catalog.js` and `scripts/check-workflows.js`.
+- The skill tells the agent to read the Schema and no longer lists routes, bodies, statuses, themes or dimensions.
 
 ## 0.2.1
 

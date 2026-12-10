@@ -4,13 +4,24 @@
       "name": "claude-code",
       "label": "Claude Code",
       "harnessDir": ".claude",
-      "aliases": ["claude"]
+      "aliases": ["claude"],
+      "mcp": {
+        "command": "claude",
+        "add": ["mcp", "add", "--transport", "http", "--scope", "user", "dent", "{url}", "--header", "Authorization: Bearer {token}"],
+        "remove": ["mcp", "remove", "--scope", "user", "dent"]
+      }
     },
     {
       "name": "codex",
       "label": "Codex",
       "harnessDir": ".agents",
-      "aliases": ["agents"]
+      "aliases": ["agents"],
+      "mcp": {
+        "command": "codex",
+        "add": ["mcp", "add", "dent", "--url", "{url}", "--bearer-token-env-var", "DENT_API_KEY"],
+        "remove": ["mcp", "remove", "dent"],
+        "note": "Codex reads the token from the DENT_API_KEY environment variable, so export it where Codex runs."
+      }
     }
   ]
 }
