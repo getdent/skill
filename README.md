@@ -100,6 +100,6 @@ Prefer not to install globally? `npx @getdent/skill@latest <command>` works for 
 
 ## More
 
-Full CLI reference, credential storage details, local development, and build docs live in [Claude.md](Claude.md).
+Full CLI reference, credential storage details, local development, and build docs live in [CLAUDE.md](CLAUDE.md).
 
 No Dent site yet? Start one at [getdent.app](https://getdent.app), then come back and install the skill.
