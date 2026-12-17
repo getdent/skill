@@ -1,6 +1,6 @@
 {
   "name": "getdent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "interface": {
     "displayName": "Dent"
   },
@@ -15,7 +15,7 @@
         "installation": "AVAILABLE"
       },
       "category": "Marketing",
-      "version": "0.3.0"
+      "version": "0.4.0"
     }
   ]
 }
