@@ -1,6 +1,6 @@
 {
   "package": "@getdent/skill",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "provider": "pointer",
-  "contentHash": "4d8170141c1e8f37308f020cae3c56e3f16d3bac6360d70db5ea3ba4e66a51c3"
+  "contentHash": "b7a36c78d56d94b9275681782e7986f9bd73b955c6cb17b52f74612086a2afd6"
 }
