@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- The skill names Dent's `batch` MCP tool beside `actions`: an agent runs several actions in one call.
+
 ## 0.3.0
 
 - `dent update` no longer fails with `EISDIR` when it replaces an old full skill copy (one with `references/`) with the pointer; the emptied directories are removed.

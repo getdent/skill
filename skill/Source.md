@@ -44,7 +44,7 @@ Use Dent's words exactly: Funnel, Funnel Step, Offer, Product, Order, Cart, Chec
      ```
 
    - When the account has more than one Dent Site, the authorize screen asks the operator to pick one. Tell them which Site you ended up on, by its address, before you write anything.
-   - A login also registers Dent's MCP server as `dent` in Claude Code and Codex. The harness reads its tools when it starts, so IF `system-prompt`, `schema` and `actions` are not among your tools after a first login, tell the operator to restart the harness once, and use `dent api` meanwhile.
+   - A login also registers Dent's MCP server as `dent` in Claude Code and Codex. The harness reads its tools when it starts, so IF `system-prompt`, `schema`, `actions` and `batch` are not among your tools after a first login, tell the operator to restart the harness once, and use `dent api` meanwhile.
    - Never ask the operator to create a personal access token for normal login. Never put a token in argv, a file, a report, or a commit.
    - `dent logout` signs this machine out and removes Dent's MCP server from each harness. It revokes the token on Dent when Dent let the CLI see the token's id at login; otherwise it says so, and you tell the operator to revoke the token in their Dent SPA (the admin surface they log into).
    - `dent setup` and `dent reset` switch between a local Dent repo and the live Site. Use them only when developing against a local Dent.
@@ -83,6 +83,7 @@ Use Dent's words exactly: Funnel, Funnel Step, Offer, Product, Order, Cart, Chec
    - Call the `system-prompt` tool first. It says how Dent's tools work.
    - Call the `schema` tool for the entity you are about to touch. It answers the entity's fields, each vocabulary's allowed values, and each action's `mode`, `target`, `fields`, `returns`, `throws` and `routes`.
    - Call the `actions` tool to run one action, naming the action and sending its fields.
+   - Call the `batch` tool to run several actions in one call. It takes `actions`, a list of the `actions` tool's own input, runs them in order, and answers each one's result.
    - IF the tools are not among yours, use the shell. `dent schema <entity>` reads the entity. `dent api <entity> [id] [action] [--data JSON|@file] [--param name=value]` runs an action, sending to the method and path the action's published `routes` name. `--method` is the explicit override.
 
      ```bash
