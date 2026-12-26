@@ -98,6 +98,7 @@ Use Dent's words exactly: Funnel, Funnel Step, Offer, Product, Order, Cart, Chec
    <!-- dent:web:end -->
 
    - A value you would take from memory (a status, a theme, a dimension, a Funnel Step type) is a vocabulary the catalog lists. Read the list, and use only what it returns.
+   - `GET /api/v1/openapi.json` answers the same Schema as an OpenAPI document. Use it to connect a tool that takes one, such as Postman or a client generator.
    - A list answers a page. Ask for the next page until `pageCount` is reached.
    - A `409` means the `revision` you sent is stale. A `422` means validation refused the write and nothing saved. The action's `throws` names which.
 
